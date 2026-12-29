@@ -1,11 +1,9 @@
-from collections.abc import Callable
 from typing import cast
 
 import mcdreforged as mcdr
 from mcdreforged.api.decorator import new_thread
 
 from .. import state
-from ..types import Server
 from ..utils import try_get_servers
 
 
@@ -24,10 +22,8 @@ def list_servers(src: mcdr.CommandSource, ctx: mcdr.CommandContext):
 
     t = [mcdr.RText(f"现在有{len(servers)}个服务器在线"), mcdr.RText("\n")]
 
-    # 对服务器列表进行按 slug 排序
-    servers_value = list(servers.values())
-    sort_by_slug: Callable[[Server], str] = lambda s: s["slug"]
-    servers_value.sort(key=sort_by_slug)
+    # 对服务器列表按 slug 排序
+    servers_value = sorted(servers.values(), key=lambda s: s["slug"])
     # 遍历服务器构造消息列表
     for index, server in enumerate(servers_value):
         if index > 0:
@@ -86,18 +82,17 @@ def switch_server(src: mcdr.CommandSource, ctx: mcdr.CommandContext):
         src.reply(mcdr.RText("获取在线服务器失败", color=mcdr.RColor.red))
         return
 
-    # 遍历服务器列表，尝试找到匹配服务器的地址并转移
-    # 注意这里不会特判目标是不是本服务器
-    for server in servers.values():
-        # 跳过非目标服务器
-        if server["slug"] != target_server_slug:
-            continue
+    # 优先按 slug 键直接查找，兼容键名与 slug 字段不一致的情况
+    target = servers.get(target_server_slug)
+    if target is None or target.get("slug") != target_server_slug:
+        target = next(
+            (s for s in servers.values() if s.get("slug") == target_server_slug),
+            None,
+        )
 
-        # 构造转移命令并执行
-        command = f"/transfer {server['address']} {server['port']} {player_name}"
+    if target is not None:
+        command = f"/transfer {target['address']} {target['port']} {player_name}"
         src.get_server().execute(command)
-        break
-    # 如果没有匹配的服务器
     else:
         t = [
             mcdr.RText("没有ID为"),

@@ -6,15 +6,31 @@ from .. import state
 
 
 def send_event_and_forget(action: str, data: dict):
-    def _send():
-        json_data = {
+    executor = state.threadpool_for_ws
+    if state.closing or executor is None:
+        return
+
+    payload = json.dumps(
+        {
             "action": action,
             "data": data,
-        }
+        },
+        ensure_ascii=False,
+    )
 
-        try:
-            state.ws.send(json.dumps(json_data))
-        except WebSocketException as _:
-            pass
+    def _send():
+        if state.closing:
+            return
+        with state.ws_lock:
+            ws = state.ws
+            if ws is None:
+                return
+            try:
+                ws.send(payload)
+            except (WebSocketException, OSError):
+                pass
 
-    state.threadpool_for_ws.submit(_send)
+    try:
+        executor.submit(_send)
+    except RuntimeError:
+        pass
